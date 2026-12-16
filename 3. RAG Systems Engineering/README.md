@@ -221,9 +221,7 @@ Each chunk receives a deterministic identifier derived from its source ID, docum
 BM25 and FAISS return separate rankings. RRF combines the rankings using reciprocal rank contributions:
 
 $$
-\operatorname{RRF}(d)=
-\sum_{r \in R(d)}
-\frac{1}{k_0+\operatorname{rank}_r(d)}
+\mathrm{RRF}(d) = \sum_{r \in R(d)} \frac{1}{k_0 + \mathrm{rank}_r(d)}
 $$
 
 Here, $R(d)$ represents the rankings in which chunk $d$ appears, and $k_{0}$ is the rank-fusion constant.
@@ -302,7 +300,7 @@ The project evaluates retrieval using labeled expected source IDs.
 Hit@k measures whether at least one expected source appears among the top-k retrieved sources.
 
 $$
-\operatorname{Hit@k} =
+\mathrm{Hit@k} =
 \begin{cases}
 1, & \text{if at least one expected source is retrieved}\\
 0, & \text{otherwise}
@@ -314,7 +312,7 @@ $$
 Source Recall@k measures the proportion of expected source IDs retrieved within the top-k results.
 
 $$
-\operatorname{SourceRecall@k} =
+\mathrm{SourceRecall@k} =
 \frac{\text{Number of expected sources retrieved}}
 {\text{Total number of expected sources}}
 $$
@@ -483,9 +481,7 @@ northstar-rag-knowledge-assistant/
 │
 ├── Skill_Builder_Lab_RAG_Systems_Engineering_Subhadeep_Dey_(DS2606).ipynb
 │
-├── Northstar_RAG_Engineering_Dataset.zip
-│
-└── LICENSE
+└── Northstar_RAG_Engineering_Dataset.zip
 ```
 
 The notebook extracts the archive at runtime. The ZIP contains the source documents, `source_manifest.json`, `evaluation_questions.json`, and the dataset instructions.
