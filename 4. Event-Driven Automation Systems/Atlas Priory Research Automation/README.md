@@ -120,3 +120,5 @@ Sanitized evidence screenshots are saved in `screenshots/`.
 - **Basic email format check:** Validation checks syntax only and does not verify whether a domain or inbox exists.
 - **SMTP handoff vs. delivery:** A `200` / `success` reply confirms SMTP acceptance only and does not guarantee final inbox delivery or prevent bounces.
 - **Evidence verification:** Non-empty `documents` or `calculations` confirms retrieved evidence exists, but users should still verify reported figures against source files.
+
+
