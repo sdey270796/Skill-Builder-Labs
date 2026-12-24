@@ -1,71 +1,122 @@
-# Atlas — Company Research Assistant
+# Atlas Priority Research Automation
 
-Northstar Systems uses Atlas to research uploaded company documents and tables.
-The two-file Gradio application retains document retrieval, spreadsheet
-calculations, source evidence, FAISS/Chroma, BM25 and optional reranking.
+## 1. Project Goal
+Extend **Atlas — Company Research Assistant** (Gradio + RAG backend) with an event-driven research request and priority escalation workflow powered by **n8n**. Employees select uploaded company files, enter a custom research question, choose a `normal` or `urgent` priority, generate a grounded answer through Atlas, and route formatted HTML emails through n8n with explicit success and error feedback.
 
-## Setup
+## 2. Architecture Summary
+```text
+Gradio UI (app_automation.py)
+  -> Python Validation & Orchestration (automation_helpers.py)
+  -> Existing Atlas RAG Backend (backend.py :: answer_question(..., source="Both"))
+  -> HTTP POST JSON (5-field contract) -> Local n8n Webhook (/webhook/atlas-priority)
+  -> If (Validate Request) --[False]--> Respond to Webhook (HTTP 400)
+        | [True]
+        v
+  Basic LLM Chain (DeepSeek Chat Model) --[Error]--> Respond to Webhook (HTTP 502)
+        | [Success]
+        v
+  Markdown (Markdown to HTML)
+        |
+        v
+  If (Is Urgent?)
+    |-- [True]  -> Send Urgent Research Email  --[Success]-> HTTP 200 (urgent)
+    |                                          --[Error]  -> HTTP 502
+    +-- [False] -> Send Normal Research Email  --[Success]-> HTTP 200 (normal)
+                                               --[Error]  -> HTTP 502
+```
 
-Extract this folder and open it in VS Code. Use Python 3.11/3.12, 64-bit.
+## 3. Local Setup (Python & n8n)
 
-Windows PowerShell:
+### Prerequisites
+- Python 3.11 or 3.12
+- Node.js + local n8n (`npm install -g n8n`)
+- DeepSeek API key and an SMTP account configured inside n8n
+
+### Python Setup
+**Windows (PowerShell):**
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe app.py
+Copy-Item .env.example .env
+# Add your DEEPSEEK_API_KEY in .env
+.\.venv\Scripts\python.exe app_automation.py
 ```
 
-macOS/Linux:
+**macOS / Linux:**
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python app.py
+cp .env.example .env
+# Add your DEEPSEEK_API_KEY in .env
+.venv/bin/python app_automation.py
 ```
 
-**Before asking a question:** edit the bundled `.env` and replace
-`DEEPSEEK_API_KEY=replace_with_your_key` with your own key. Restart after edits.
-If cloning from Git, copy `.env.example` to `.env` first. Never commit a real key.
-Open http://127.0.0.1:7860/ and keep the terminal running.
+Atlas runs locally at `http://127.0.0.1:7860`.
 
-## Read alongside the code
+### n8n Setup
+```powershell
+n8n start
+```
+Open `http://localhost:5678`, import the workflow below, attach your credentials, and publish/activate it.
 
-- `app.py`: explicit backend imports, upload/question/clear callbacks and UI.
-- `backend.py`: latest commented backend; workspace management, file parsing,
-  retrieval, planning and validated pandas calculations.
-- `Atlas_AI_Company_Assistant.ipynb`: concise guide,
-  function walkthrough, infographics, sample reporting notes and an AI build prompt.
-- `sample_data/`: six sample files.
-- `.env.example`: safe configuration template; `.env` is ignored by Git.
+## 4. Environment Variables (`.env.example`)
+```text
+DEEPSEEK_API_KEY=your_deepseek_api_key_here
+N8N_WEBHOOK_URL=http://localhost:5678/webhook/atlas-priority
+```
+Never commit `.env`, API keys, or SMTP credentials.
 
-Upload each company's TXT and CSV/XLSX together. Paste its reporting basis from
-the notebook. Choose Documents, Tables or Both and inspect the evidence panels.
+## 5. Importing the n8n Workflow
+1. Open local n8n at `http://localhost:5678` and create a new workflow.
+2. Open the top-right menu (**...**) -> **Import from File...** and select `n8n_workflow/atlas_priority_workflow.json`.
+3. Attach your local **DeepSeek Chat Model** credential to the **DeepSeek Chat Model** node.
+4. Attach your **SMTP** credential and sender email to both **Send Urgent Research Email** and **Send Normal Research Email**.
+5. Save and **Publish / Activate** the workflow so `http://localhost:5678/webhook/atlas-priority` is live.
 
-## DeepSeek configuration
+## 6. Test Commands
 
-Both chains use `ChatDeepSeek`, default model `deepseek-flash`, endpoint
-`https://api.deepseek.com`, with thinking disabled. Change the model in `.env`
-if needed for your account. 
+### Automated Contract Unit Tests (Mocked — No Live n8n/LLM Required)
+**Windows (PowerShell):**
+```powershell
+.\.venv\Scripts\python.exe -m unittest -v test_automation_contract.py
+```
+**macOS / Linux:**
+```bash
+.venv/bin/python -m unittest -v test_automation_contract.py
+```
 
+### Direct Webhook Validation Test (T4)
+```powershell
+.\.venv\Scripts\python.exe -c "import requests; r = requests.post('http://localhost:5678/webhook/atlas-priority', json={'recipient': 'test@example.com', 'company': 'Apple', 'question': 'Test', 'priority': 'high', 'report': 'Sample report'}, timeout=30); print(r.status_code, r.text)"
+```
 
-## Behavior and limits
+## 7. Test Results
 
-The interface calls Python functions directly; no custom API service is created.
-Gradio still runs its internal web server. All events have `api_name=False` and
-launch uses `show_api=False` with Gradio 5.50.0. DeepSeek calls require internet
-and account access. Relevant excerpts and table samples/results go to DeepSeek.
-Files/indexes are in RAM, lost on restart. Chat history is display-only.
-Tables support validated aggregations/filters, not arbitrary generated code,
-joins or forecasting. Scanned PDFs need OCR separately. 
+### Unit Tests
+- **Command:** `.\.venv\Scripts\python.exe -m unittest -v test_automation_contract.py`
+- **Result:** **14 / 14 passed** (`0` failures, `0.005s`)
 
-### Note: n8n Integration (Lesson 3)
+### End-to-End Manual Test Matrix (T1-T6)
+| ID | Scenario | Expected | Actual Result | Status |
+|---|---|---|---|---|
+| T1 | Valid `normal` request via Atlas UI | Normal email + HTTP 200 | UI showed `Success: Normal research email submitted.`; inbox received `Atlas Research \| Apple` with FY2024 revenue (`$391,035 million`). | Pass |
+| T2 | Valid `urgent` request via Atlas UI | Urgent email + HTTP 200 | UI showed `Success: Urgent research alert submitted.`; inbox received `URGENT \| Atlas Research \| Apple` with FY2024 revenue (`$391,035 million`). | Pass |
+| T3 | Invalid email in Atlas UI | UI validation error, no webhook call | UI showed `Error: Enter a valid recipient email address.`; n8n was not triggered. | Pass |
+| T4 | Invalid priority (`high`) sent directly to n8n | HTTP 400; no LLM/email run | Returned `400 {"status":"error","message":"Invalid recipient, company, question, priority, or report."}`; stopped at validation `If` node. | Pass |
+| T5 | Empty question in Atlas UI | UI validation error before RAG | UI showed `Error: Enter a custom research question.` before RAG or webhook call. | Pass |
+| T6 | n8n stopped during valid request | Connection error, not success | UI showed `Error: Could not connect to the n8n webhook.` cleanly without crashing Gradio. | Pass |
 
-This repository also includes **`app_n8n.py`**, an extended version of Atlas that integrates with **n8n** to automate research report generation and email delivery.
+Sanitized evidence screenshots are saved in `screenshots/`.
 
-- **Lesson 1:** Use `app.py` to build and run the original Atlas Company Research Assistant.
-- **Lesson 3:** Use `app_n8n.py` to connect Atlas with an n8n workflow using webhooks.
+## 8. What Changed from Lesson 3
+- Added `app_automation.py` and `automation_helpers.py` while leaving `backend.py` and `app_n8n.py` unchanged.
+- Added **Section 4: Smart Research Request & Priority Escalation** with a custom research question input, `normal`/`urgent` priority dropdown, **Send Research Request** button, and read-only **Automation Status** output.
+- Replaced the fixed research question with user-entered questions passed to `answer_question(..., source="Both", ...)`.
+- Built a separate `/webhook/atlas-priority` n8n workflow with webhook-side validation (`400`), conditional priority routing (`Is Urgent?`), distinct Normal/Urgent email subjects, and explicit `200`/`400`/`502` JSON responses.
+- Added contract unit tests (`test_automation_contract.py`) covering validation, evidence checks, payload shape, HTTP error handling, and orchestration.
 
-Both applications share the same `backend.py`.
-
-**Note:** `app_n8n.py` is not required for Lesson 1. Its additional functionality and code changes will be explained step by step in **Lesson 3**.
+## 9. Limitations
+- **Local-only unauthenticated webhook:** Authentication is set to `None` only for local coursework; deployed systems require webhook authentication, HTTPS, and access controls.
+- **Basic email format check:** Validation checks syntax only and does not verify whether a domain or inbox exists.
+- **SMTP handoff vs. delivery:** A `200` / `success` reply confirms SMTP acceptance only and does not guarantee final inbox delivery or prevent bounces.
+- **Evidence verification:** Non-empty `documents` or `calculations` confirms retrieved evidence exists, but users should still verify reported figures against source files.
