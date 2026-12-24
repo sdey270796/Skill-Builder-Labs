@@ -1,0 +1,458 @@
+{
+  "name": "Atlas Priority Research Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "atlas-priority",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -272,
+        -64
+      ],
+      "id": "83d0ddb5-fd1a-4c46-933e-166ec276004a",
+      "name": "Webhook",
+      "webhookId": "d4fe079d-3900-451c-bf61-771a34c8cedc"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "e044612b-4288-45c3-bf35-6c3f88c63605",
+              "leftValue": "={{ ($json.body.recipient || '').trim() }}",
+              "rightValue": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            },
+            {
+              "id": "2094161f-cd45-4864-8e51-ee39e2af08a7",
+              "leftValue": "={{ ($json.body.company || '').trim() }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "6c061599-124e-481b-9810-655bbc60e457",
+              "leftValue": "={{ ($json.body.question || '').trim() }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "945eb2ad-a5e5-4f07-b0be-771f56990ff6",
+              "leftValue": "={{ ($json.body.report || '').trim() }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "d9492076-dc20-41db-bca7-92be853d172c",
+              "leftValue": "={{ $json.body.priority || '' }}",
+              "rightValue": "^(normal|urgent)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        16,
+        -64
+      ],
+      "id": "da3191fc-5717-45d5-b369-7a225e9407cc",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"status\": \"error\", \"message\": \"Invalid recipient, company, question, priority, or report.\"}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        288
+      ],
+      "id": "8d08eedf-6ba1-45e2-84ec-815a6b809d2a",
+      "name": "Respond to Webhook (invalid Request)"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Format the following verified Atlas research into a clean Markdown email report with these exact six sections:\n1. Executive Summary\n2. Companies & Reporting Periods\n3. Financial Performance\n4. Comparisons\n5. Key Findings\n6. Limitations\n\nRules:\n- Use ONLY the provided research text. Never invent missing figures.\n- Preserve all financial amounts, currencies, and period-end dates exactly as received.\n- Remove internal evidence markers such as [A1].\n\nCompanies: {{ $('Webhook').item.json.body.company }}\nQuestion: {{ $('Webhook').item.json.body.question }}\nResearch:\n{{ $('Webhook').item.json.body.report }}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        320,
+        -80
+      ],
+      "id": "db87801b-179f-44e9-b6e0-41eda9845558",
+      "name": "Basic LLM Chain",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatDeepSeek",
+      "typeVersion": 1.1,
+      "position": [
+        272,
+        160
+      ],
+      "id": "6d823bf2-2753-42a0-b78f-e56f5483af28",
+      "name": "DeepSeek Chat Model",
+      "credentials": {
+        "deepSeekApi": {
+          "id": "sH2Pyzp4xTye3P8Z",
+          "name": "DeepSeek account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "markdownToHtml",
+        "markdown": "={{ $json.text }}",
+        "destinationKey": "html",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.markdown",
+      "typeVersion": 1,
+      "position": [
+        736,
+        -96
+      ],
+      "id": "31fa5aa2-14f3-4a2b-8a2b-a4920d2f86d0",
+      "name": "Markdown"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "bec65e76-b220-4caa-acd6-17a01c10fefd",
+              "leftValue": "={{ $('Webhook').item.json.body.priority }}",
+              "rightValue": "urgent",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        960,
+        -96
+      ],
+      "id": "c5ba612b-1c7a-4ba0-a014-c73eddeb8953",
+      "name": "Is Urgent?"
+    },
+    {
+      "parameters": {
+        "fromEmail": "your-sender-email@example.com",
+        "toEmail": "={{ $('Webhook').item.json.body.recipient }}",
+        "subject": "=URGENT | Atlas Research | {{ $('Webhook').item.json.body.company }}",
+        "html": "={{ $('Markdown').item.json.html }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1248,
+        -272
+      ],
+      "id": "98bfaf33-3476-4597-a4f9-db368bcf2abc",
+      "name": "Send Urgent Research Email",
+      "webhookId": "d33aad8e-065b-4840-a29e-6583904783ec",
+      "credentials": {
+        "smtp": {
+          "id": "cz5i0XMj4Op0KEdF",
+          "name": "SMTP account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "fromEmail": "your-sender-email@example.com",
+        "toEmail": "={{ $('Webhook').item.json.body.recipient }}",
+        "subject": "=Atlas Research | {{ $('Webhook').item.json.body.company }}",
+        "html": "={{ $('Markdown').item.json.html }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1248,
+        128
+      ],
+      "id": "07269322-335e-4524-852c-41fb83bc4f70",
+      "name": "Send Normal Research Email",
+      "webhookId": "363499cf-44e7-46f4-8699-3438b9a8a62b",
+      "credentials": {
+        "smtp": {
+          "id": "cz5i0XMj4Op0KEdF",
+          "name": "SMTP account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"status\":\"success\",\"message\":\"Normal research email submitted.\",\"priority\":\"normal\"}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1504,
+        -16
+      ],
+      "id": "b06662f1-684a-444d-886f-51730caf7a24",
+      "name": "Respond to Webhook (Normal Success)"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"status\":\"error\",\"message\":\"Report generation failed.\"}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        480,
+        288
+      ],
+      "id": "9451d562-46b7-4476-b553-2cb3e4d807ed",
+      "name": "Respond to Webhook (Invalid Report)"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"status\":\"success\",\"message\":\"Urgent research alert submitted.\",\"priority\":\"urgent\"}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1472,
+        -368
+      ],
+      "id": "f0d4354b-9e2e-429f-a955-54b03e8957c3",
+      "name": "Respond to Webhook (Urgent Success)"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"status\":\"error\",\"message\":\"Email sending failed.\"}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1472,
+        224
+      ],
+      "id": "c18173a7-8585-4e69-a24b-e9c4dfd6283c",
+      "name": "Respond to Webhook (Email Error)"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook (invalid Request)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook (invalid Request)": {
+      "main": [
+        []
+      ]
+    },
+    "DeepSeek Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook (Invalid Report)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Markdown": {
+      "main": [
+        [
+          {
+            "node": "Is Urgent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Urgent?": {
+      "main": [
+        [
+          {
+            "node": "Send Urgent Research Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Normal Research Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Normal Research Email": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook (Normal Success)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook (Email Error)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Urgent Research Email": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook (Urgent Success)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook (Email Error)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "1762f69f-7bfb-4403-980e-702d0e0bb040",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d0f710af38bd5297a4fa1744faf13cf5606b6f1469544c6162daf646a0278258"
+  },
+  "nodeGroups": [],
+  "id": "9cAzGbuC4eBfVq9x",
+  "tags": []
+}
